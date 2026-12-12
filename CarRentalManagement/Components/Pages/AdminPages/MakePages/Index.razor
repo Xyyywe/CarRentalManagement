@@ -1,4 +1,4 @@
-@page "/models"
+@page "/makes"
 @using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
 @using CarRentalManagement.Domain
@@ -7,25 +7,27 @@
 @inject IDbContextFactory<CarRentalManagement.Data.ApplicationDbContext> DbFactory
 @inject NavigationManager NavigationManager
 
+
+
 <PageTitle>Index</PageTitle>
 
 <h1>Index</h1>
 
 <p>
-    <a href="models/create">Create New</a>
+    <a href="makes/create">Create New</a>
 </p>
 
-<QuickGrid Class="table" Items="context.Model">
-    <PropertyColumn Property="model => model.Name" />
-    <PropertyColumn Property="model => model.DateCreated" />
-    <PropertyColumn Property="model => model.DateUpdated" />
-    <PropertyColumn Property="model => model.CreatedBy" />
-    <PropertyColumn Property="model => model.UpdatedBy" />
+<QuickGrid Class="table" Items="context.Make">
+    <PropertyColumn Property="make => make.Name" />
+    <PropertyColumn Property="make => make.DateCreated" />
+    <PropertyColumn Property="make => make.DateUpdated" />
+    <PropertyColumn Property="make => make.CreatedBy" />
+    <PropertyColumn Property="make => make.UpdatedBy" />
 
-    <TemplateColumn Context="model">
-        <a href="@($"models/edit?id={model.Id}")">Edit</a> |
-        <a href="@($"models/details?id={model.Id}")">Details</a> |
-        <a href="@($"models/delete?id={model.Id}")">Delete</a>
+    <TemplateColumn Context="make">
+        <a href="@($"makes/edit?id={make.Id}")">Edit</a> |
+        <a href="@($"makes/details?id={make.Id}")">Details</a> |
+        <a href="@($"makes/delete?id={make.Id}")">Delete</a>
     </TemplateColumn>
 </QuickGrid>
 

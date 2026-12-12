@@ -3,6 +3,7 @@
 @using CarRentalManagement.Domain
 @inject IDbContextFactory<CarRentalManagement.Data.ApplicationDbContext> DbFactory
 @inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider authenticationStateProvider
 
 <PageTitle>Create</PageTitle>
 
@@ -25,32 +26,52 @@
                 <InputDate id="dateout" @bind-Value="Booking.DateOut" class="form-control" /> 
                 <ValidationMessage For="() => Booking.DateOut" class="text-danger" /> 
             </div>        
-            <div class="mb-3">
-                <label for="vehicleid" class="form-label">VehicleId:</label> 
-                <InputNumber id="vehicleid" @bind-Value="Booking.VehicleId" class="form-control" /> 
+            <div class="mb-3">vehicleid
+                <label for="vehicleid" class="form-label">Vehicle:</label>
+
+                <InputSelect id="vehicleid" @bind-Value="Booking.VehicleId" class="form-select">
+                    <option value="0">-- Select Vehicle --</option>
+                    @foreach (var vehicle in Vehicles)
+                    {
+                        <option value="@vehicle.Id">
+                            @MakesDict[vehicle.MakeId].Name -
+                            @ModelsDict[vehicle.ModelId].Name -
+                            @ColoursDict[vehicle.ColourId].Name
+                        </option>
+                    }
+                </InputSelect>
                 <ValidationMessage For="() => Booking.VehicleId" class="text-danger" /> 
             </div>        
             <div class="mb-3">
-                <label for="customerid" class="form-label">CustomerId:</label> 
-                <InputNumber id="customerid" @bind-Value="Booking.CustomerId" class="form-control" /> 
+                <label for="customerid" class="form-label">Customer:</label>
+
+                <InputSelect id="customerid" @bind-Value="Booking.CustomerId" class="form-select">
+                    <option value="0">-- Select Customer --</option>
+                    @foreach (var customer in Customers)
+                    {
+                        <option value="@customer.Id">
+                            @customer.DrivingLicense
+                        </option>
+                    }
+                </InputSelect>
                 <ValidationMessage For="() => Booking.CustomerId" class="text-danger" /> 
             </div>        
-            <div class="mb-3">
+            <div class="mb-3" hidden>
                 <label for="datecreated" class="form-label">DateCreated:</label> 
                 <InputDate id="datecreated" @bind-Value="Booking.DateCreated" class="form-control" /> 
                 <ValidationMessage For="() => Booking.DateCreated" class="text-danger" /> 
             </div>        
-            <div class="mb-3">
+            <div class="mb-3" hidden>
                 <label for="dateupdated" class="form-label">DateUpdated:</label> 
                 <InputDate id="dateupdated" @bind-Value="Booking.DateUpdated" class="form-control" /> 
                 <ValidationMessage For="() => Booking.DateUpdated" class="text-danger" /> 
             </div>        
-            <div class="mb-3">
+            <div class="mb-3" hidden>
                 <label for="createdby" class="form-label">CreatedBy:</label> 
                 <InputText id="createdby" @bind-Value="Booking.CreatedBy" class="form-control" /> 
                 <ValidationMessage For="() => Booking.CreatedBy" class="text-danger" /> 
             </div>        
-            <div class="mb-3">
+            <div class="mb-3" hidden>
                 <label for="updatedby" class="form-label">UpdatedBy:</label> 
                 <InputText id="updatedby" @bind-Value="Booking.UpdatedBy" class="form-control" /> 
                 <ValidationMessage For="() => Booking.UpdatedBy" class="text-danger" /> 
@@ -68,14 +89,95 @@
     [SupplyParameterFromForm]
     private Booking Booking { get; set; } = default!;
 
-    protected override void OnInitialized() => Booking ??= new();
+    private IList<Vehicle> Vehicles = new List<Vehicle>();
+    private IList<Customer> Customers = new List<Customer>();
+
+    private Dictionary<int, Make> MakesDict = new();
+    private Dictionary<int, Model> ModelsDict = new();
+    private Dictionary<int, Colour> ColoursDict = new();
+
+    private string? userId;
+    private bool isAdmin = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Booking ??= new Booking
+        {
+            DateOut = DateTime.Now,
+            DateIn = DateTime.Now.AddDays(1)
+        };
+
+        var authState = await authenticationStateProvider
+            .GetAuthenticationStateAsync();
+
+        var user = authState.User;
+
+        if (user.Identity?.IsAuthenticated == true)
+        {
+            userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            isAdmin = user.IsInRole("Administrator");
+        }
+
+        using var context = DbFactory.CreateDbContext();
+
+        Vehicles = await context.Vehicle.AsNoTracking().ToListAsync();
+
+        if (isAdmin)
+        {
+            Customers = await context.Customer
+                .AsNoTracking().ToListAsync();
+        }
+        else if (!string.IsNullOrEmpty(userId))
+        {
+            Customers = await context.Customer
+                .AsNoTracking()
+                .Where(c => c.CreatedBy == userId)
+                .ToListAsync();
+        }
+
+        MakesDict = await context.Make
+            .AsNoTracking().ToDictionaryAsync(m => m.Id);
+
+        ModelsDict = await context.Model
+            .AsNoTracking().ToDictionaryAsync(m => m.Id);
+
+        ColoursDict = await context.Colour
+            .AsNoTracking().ToDictionaryAsync(c => c.Id);
+    }
 
     // To protect from overposting attacks, see https://learn.microsoft.com/aspnet/core/blazor/forms/#mitigate-overposting-attacks.
     private async Task AddBooking()
     {
+        if (string.IsNullOrEmpty(userId))
+        {
+            throw new InvalidOperationException(
+                "A valid authenticated user is required.");
+        }
+
         using var context = DbFactory.CreateDbContext();
+
+        bool customerAllowed = await context.Customer
+            .AnyAsync(c => c.Id == Booking.CustomerId &&
+                (isAdmin || c.CreatedBy == userId));
+
+        bool vehicleExists = await context.Vehicle
+            .AnyAsync(v => v.Id == Booking.VehicleId);
+
+        if (!customerAllowed || !vehicleExists)
+        {
+            throw new InvalidOperationException(
+                "Invalid Customer or Vehicle selection.");
+        }
+
+        Booking.CreatedBy = userId;
+        Booking.UpdatedBy = userId;
+
+        Booking.DateCreated = DateTime.Now;
+        Booking.DateUpdated = DateTime.Now;
+
         context.Booking.Add(Booking);
         await context.SaveChangesAsync();
+
         NavigationManager.NavigateTo("/bookings");
     }
 }

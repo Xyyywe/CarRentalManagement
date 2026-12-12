@@ -4,6 +4,8 @@
 @inject IDbContextFactory<CarRentalManagement.Data.ApplicationDbContext> DbFactory
 @inject NavigationManager NavigationManager
 
+
+
 <PageTitle>Create</PageTitle>
 
 <h1>Create</h1>
@@ -26,36 +28,58 @@
                 <ValidationMessage For="() => Vehicle.LicensePlateNumber" class="text-danger" /> 
             </div>        
             <div class="mb-3">
-                <label for="makeid" class="form-label">MakeId:</label> 
-                <InputNumber id="makeid" @bind-Value="Vehicle.MakeId" class="form-control" /> 
+                <label for="makeid" class="form-label">Make:</label>
+
+                <InputSelect @bind-Value="Vehicle.MakeId" class="form-select">
+                    <option value="0">-- Select Make --</option>
+                    @foreach (var make in makes)
+                    {
+                        <option value="@make.Id">@make.Name</option>
+                    }
+                </InputSelect>
+                
                 <ValidationMessage For="() => Vehicle.MakeId" class="text-danger" /> 
             </div>        
             <div class="mb-3">
-                <label for="modelid" class="form-label">ModelId:</label> 
-                <InputNumber id="modelid" @bind-Value="Vehicle.ModelId" class="form-control" /> 
+                <label for="modelid" class="form-label">Model:</label>
+
+                <InputSelect @bind-Value="Vehicle.ModelId" class="form-select">
+                    <option value="0">-- Select Model --</option>
+                    @foreach (var model in models)
+                    {
+                        <option value="@model.Id">@model.Name</option>
+                    }
+                </InputSelect>
                 <ValidationMessage For="() => Vehicle.ModelId" class="text-danger" /> 
             </div>        
             <div class="mb-3">
-                <label for="colourid" class="form-label">ColourId:</label> 
-                <InputNumber id="colourid" @bind-Value="Vehicle.ColourId" class="form-control" /> 
+                <label for="colourid" class="form-label">Colour:</label>
+
+                <InputSelect @bind-Value="Vehicle.ColourId" class="form-select">
+                    <option value="0">-- Select Colour --</option>
+                    @foreach (var colour in colours)
+                    {
+                        <option value="@colour.Id">@colour.Name</option>
+                    }
+                </InputSelect>
                 <ValidationMessage For="() => Vehicle.ColourId" class="text-danger" /> 
             </div>        
-            <div class="mb-3">
+            <div class="mb-3" hidden>
                 <label for="datecreated" class="form-label">DateCreated:</label> 
                 <InputDate id="datecreated" @bind-Value="Vehicle.DateCreated" class="form-control" /> 
                 <ValidationMessage For="() => Vehicle.DateCreated" class="text-danger" /> 
             </div>        
-            <div class="mb-3">
+            <div class="mb-3" hidden>
                 <label for="dateupdated" class="form-label">DateUpdated:</label> 
                 <InputDate id="dateupdated" @bind-Value="Vehicle.DateUpdated" class="form-control" /> 
                 <ValidationMessage For="() => Vehicle.DateUpdated" class="text-danger" /> 
             </div>        
-            <div class="mb-3">
+            <div class="mb-3" hidden>
                 <label for="createdby" class="form-label">CreatedBy:</label> 
                 <InputText id="createdby" @bind-Value="Vehicle.CreatedBy" class="form-control" /> 
                 <ValidationMessage For="() => Vehicle.CreatedBy" class="text-danger" /> 
             </div>        
-            <div class="mb-3">
+            <div class="mb-3" hidden>
                 <label for="updatedby" class="form-label">UpdatedBy:</label> 
                 <InputText id="updatedby" @bind-Value="Vehicle.UpdatedBy" class="form-control" /> 
                 <ValidationMessage For="() => Vehicle.UpdatedBy" class="text-danger" /> 
@@ -72,8 +96,25 @@
 @code {
     [SupplyParameterFromForm]
     private Vehicle Vehicle { get; set; } = default!;
+    private List<Make> makes = new();
+    private List<Model> models = new();
+    private List<Colour> colours = new();
 
-    protected override void OnInitialized() => Vehicle ??= new();
+    protected override async Task OnInitializedAsync()
+    {
+        Vehicle ??= new();
+
+        using var context = DbFactory.CreateDbContext();
+
+        makes = await context.Make
+            .AsNoTracking().OrderBy(m => m.Name).ToListAsync();
+
+        models = await context.Model
+            .AsNoTracking().OrderBy(m => m.Name).ToListAsync();
+
+        colours = await context.Colour
+            .AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+    }   
 
     // To protect from overposting attacks, see https://learn.microsoft.com/aspnet/core/blazor/forms/#mitigate-overposting-attacks.
     private async Task AddVehicle()

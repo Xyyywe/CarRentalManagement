@@ -1,11 +1,19 @@
 @page "/bookings"
 @using Microsoft.AspNetCore.Components.QuickGrid
 @using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Authorization
+@using System.Security.Claims
 @using CarRentalManagement.Domain
 @using CarRentalManagement.Data
+
 @implements IAsyncDisposable
 @inject IDbContextFactory<CarRentalManagement.Data.ApplicationDbContext> DbFactory
 @inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider authenticationStateProvider
+@rendermode InteractiveServer
+
+@attribute [Authorize(Roles = "Administrator, User")]
 
 <PageTitle>Index</PageTitle>
 
@@ -15,30 +23,134 @@
     <a href="bookings/create">Create New</a>
 </p>
 
-<QuickGrid Class="table" Items="context.Booking">
-    <PropertyColumn Property="booking => booking.DateIn" />
-    <PropertyColumn Property="booking => booking.DateOut" />
-    <PropertyColumn Property="booking => booking.VehicleId" />
-    <PropertyColumn Property="booking => booking.CustomerId" />
-    <PropertyColumn Property="booking => booking.DateCreated" />
-    <PropertyColumn Property="booking => booking.DateUpdated" />
-    <PropertyColumn Property="booking => booking.CreatedBy" />
-    <PropertyColumn Property="booking => booking.UpdatedBy" />
+@if (isDataLoaded)
+{
+    <QuickGrid Class="table" Items="FilteredBookings" Pagination="paginationState">
 
-    <TemplateColumn Context="booking">
-        <a href="@($"bookings/edit?id={booking.Id}")">Edit</a> |
-        <a href="@($"bookings/details?id={booking.Id}")">Details</a> |
-        <a href="@($"bookings/delete?id={booking.Id}")">Delete</a>
-    </TemplateColumn>
-</QuickGrid>
+        <PropertyColumn Property="booking => booking.DateOut" Format="dd/MM/yyyy" Sortable="true" />
+
+        <PropertyColumn Property="booking => booking.DateIn" Format="dd/MM/yyyy" Sortable="true" />
+
+        <TemplateColumn Context="booking" Title="Vehicle">
+            @GetVehicleString(booking.VehicleId)
+        </TemplateColumn>
+
+        <TemplateColumn Context="booking" Title="Customer">
+            @GetCustomerString(booking.CustomerId)
+        </TemplateColumn>
+
+        @*
+        <PropertyColumn Property="booking => booking.VehicleId" />
+        <PropertyColumn Property="booking => booking.CustomerId" />
+        <PropertyColumn Property="booking => booking.DateCreated" />
+        <PropertyColumn Property="booking => booking.DateUpdated" />
+        <PropertyColumn Property="booking => booking.CreatedBy" />
+        <PropertyColumn Property="booking => booking.UpdatedBy" />
+        *@
+
+        <TemplateColumn Context="booking">
+            <a href="@($"bookings/edit?id={booking.Id}")">Edit</a> |
+            <a href="@($"bookings/details?id={booking.Id}")">Details</a> |
+
+            <AuthorizeView Roles="Administrator">
+                <a href="@($"bookings/delete?id={booking.Id}")">Delete</a>
+            </AuthorizeView>
+        </TemplateColumn>
+
+    </QuickGrid>
+
+    <Paginator State="paginationState" />
+}
+else
+{
+    <p>Loading...</p>
+}
 
 @code {
     private ApplicationDbContext context = default!;
+    private bool isDataLoaded = false;
+    private string userId = string.Empty;
+    private bool isAdmin = false;
+    private PaginationState paginationState = new PaginationState { ItemsPerPage = 1 };
 
-    protected override void OnInitialized()
+    private IList<Vehicle> Vehicles = new List<Vehicle>();
+    private IList<Customer> Customers = new List<Customer>();
+
+    private Dictionary<int, Make> MakesDict = new();
+    private Dictionary<int, Model> ModelsDict = new();
+    private Dictionary<int, Colour> ColoursDict = new();
+
+    private IQueryable<Booking> FilteredBookings =>
+        isAdmin
+        ? context.Booking
+        : context.Booking.Where(b =>
+            !string.IsNullOrEmpty(userId) &&
+            b.CreatedBy == userId);
+
+    protected override async Task OnInitializedAsync()
     {
         context = DbFactory.CreateDbContext();
+
+        using var lookupContext = DbFactory.CreateDbContext();
+
+        var authState = await authenticationStateProvider
+            .GetAuthenticationStateAsync();
+
+        var user = authState.User;
+
+        if (user.Identity?.IsAuthenticated == true)
+        {
+            userId = user.FindFirst(
+                ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+
+            isAdmin = user.IsInRole("Administrator");
+        }
+
+        // Retrieve Vehicles and Customers
+        Vehicles = await lookupContext.Vehicle
+            .AsNoTracking().ToListAsync();
+
+        Customers = await lookupContext.Customer
+            .AsNoTracking().ToListAsync();
+
+        // Retrieve Makes, Models and Colours
+        MakesDict = await lookupContext.Make
+            .AsNoTracking().ToDictionaryAsync(m => m.Id);
+
+        ModelsDict = await lookupContext.Model
+            .AsNoTracking().ToDictionaryAsync(m => m.Id);
+
+        ColoursDict = await lookupContext.Colour
+            .AsNoTracking().ToDictionaryAsync(c => c.Id);
+
+        isDataLoaded = true;
     }
 
-    public async ValueTask DisposeAsync() => await context.DisposeAsync();
+    // Retrieve vehicle description
+    private string GetVehicleString(int vehicleId)
+    {
+        var vehicle = Vehicles.FirstOrDefault(
+            v => v.Id == vehicleId);
+
+        return vehicle == null
+            ? string.Empty
+            : $"{MakesDict[vehicle.MakeId].Name} " +
+              $"{ModelsDict[vehicle.ModelId].Name} " +
+              $"{ColoursDict[vehicle.ColourId].Name}";
+    }
+
+    // Retrieve customer description
+    private string GetCustomerString(int customerId)
+    {
+        var customer = Customers.FirstOrDefault(
+            c => c.Id == customerId);
+
+        return customer == null
+            ? string.Empty
+            : $"{customer.DrivingLicense} - " +
+              $"Contact: {customer.ContactNumber}";
+    }
+
+    public async ValueTask DisposeAsync()
+        => await context.DisposeAsync();
 }

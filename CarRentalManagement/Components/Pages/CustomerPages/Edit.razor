@@ -3,6 +3,7 @@
 @using CarRentalManagement.Domain
 @inject IDbContextFactory<CarRentalManagement.Data.ApplicationDbContext> DbFactory
 @inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider authenticationStateProvider
 
 <PageTitle>Edit</PageTitle>
 
@@ -42,22 +43,22 @@ else
                     <InputText id="emailaddress" @bind-Value="Customer.EmailAddress" class="form-control" />
                     <ValidationMessage For="() => Customer.EmailAddress" class="text-danger" />
                 </div>
-                <div class="mb-3">
+                <div class="mb-3" hidden>
                     <label for="datecreated" class="form-label">DateCreated:</label>
                     <InputDate id="datecreated" @bind-Value="Customer.DateCreated" class="form-control" />
                     <ValidationMessage For="() => Customer.DateCreated" class="text-danger" />
                 </div>
-                <div class="mb-3">
+                <div class="mb-3" hidden>
                     <label for="dateupdated" class="form-label">DateUpdated:</label>
                     <InputDate id="dateupdated" @bind-Value="Customer.DateUpdated" class="form-control" />
                     <ValidationMessage For="() => Customer.DateUpdated" class="text-danger" />
                 </div>
-                <div class="mb-3">
+                <div class="mb-3" hidden>
                     <label for="createdby" class="form-label">CreatedBy:</label>
                     <InputText id="createdby" @bind-Value="Customer.CreatedBy" class="form-control" />
                     <ValidationMessage For="() => Customer.CreatedBy" class="text-danger" />
                 </div>
-                <div class="mb-3">
+                <div class="mb-3" hidden>
                     <label for="updatedby" class="form-label">UpdatedBy:</label>
                     <InputText id="updatedby" @bind-Value="Customer.UpdatedBy" class="form-control" />
                     <ValidationMessage For="() => Customer.UpdatedBy" class="text-danger" />
@@ -75,6 +76,7 @@ else
 @code {
     [SupplyParameterFromQuery]
     private int Id { get; set; }
+    private string? userId;
 
     [SupplyParameterFromForm]
     private Customer? Customer { get; set; }
@@ -84,7 +86,17 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        var authState = await authenticationStateProvider.GetAuthenticationStateAsync();
+
+        var user = authState.User;
+
+        if (user.Identity?.IsAuthenticated == true)
+        {
+            userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        }
+
         using var context = DbFactory.CreateDbContext();
+
         Customer ??= CustomerState ??= await context.Customer.FirstOrDefaultAsync(m => m.Id == Id);
 
         if (Customer is null)
@@ -97,8 +109,21 @@ else
     // For more information, see https://learn.microsoft.com/aspnet/core/blazor/forms/#mitigate-overposting-attacks.
     private async Task UpdateCustomer()
     {
+        if (Customer is null)
+            return;
+
+        if (string.IsNullOrEmpty(userId))
+            return;
+
         using var context = DbFactory.CreateDbContext();
+
+        Customer.UpdatedBy = userId;
+        Customer.DateUpdated = DateTime.Now;
+
         context.Attach(Customer!).State = EntityState.Modified;
+
+        context.Entry(Customer).Property(c => c.CreatedBy).IsModified = false;
+        context.Entry(Customer).Property(c => c.DateCreated).IsModified = false;
 
         try
         {
